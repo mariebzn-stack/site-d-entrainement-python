@@ -1,0 +1,535 @@
+<title>PyPratique</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: une colonne d'exercices façon cahier, chaque carte = énoncé → éditeur → console → verdict */
+:root {
+  --bg: #eef2f6;
+  --surface: #ffffff;
+  --ink: #17212c;
+  --muted: #5b6878;
+  --line: #d6dde6;
+  --accent: #2f5da8;      /* bleu Python */
+  --accent-soft: #e3ebf7;
+  --mark: #f2c230;        /* jaune Python */
+  --ok: #1f8a4c;
+  --ok-soft: #e2f3e9;
+  --ko: #c23b33;
+  --ko-soft: #fbe7e5;
+  --code-bg: #f6f8fb;
+  --console-bg: #18212b;
+  --console-fg: #dfe7f0;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161d; --surface: #19212b; --ink: #e5ebf2; --muted: #9aa8b8; --line: #2c3846;
+    --accent: #7fa6e6; --accent-soft: #223552; --mark: #f2c230;
+    --ok: #4cc283; --ok-soft: #173627; --ko: #f07b72; --ko-soft: #3d1f1d;
+    --code-bg: #141b24; --console-bg: #0b1016; --console-fg: #dfe7f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161d; --surface: #19212b; --ink: #e5ebf2; --muted: #9aa8b8; --line: #2c3846;
+  --accent: #7fa6e6; --accent-soft: #223552; --mark: #f2c230;
+  --ok: #4cc283; --ok-soft: #173627; --ko: #f07b72; --ko-soft: #3d1f1d;
+  --code-bg: #141b24; --console-bg: #0b1016; --console-fg: #dfe7f0;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 48px;
+}
+.wrap { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+header.top {
+  display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px;
+  padding-block: 32px 8px;
+}
+.brand { display: flex; flex-direction: column; gap: 2px; }
+.brand h1 { font-family: var(--font-display); font-size: 2rem; margin: 0; letter-spacing: -0.01em; }
+.brand h1 span { color: var(--accent); }
+.brand p { margin: 0; color: var(--muted); }
+.progress { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+.progress-label { font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+.loader {
+  font-size: 0.9rem; color: var(--muted); display: flex; align-items: center; gap: 8px;
+}
+.loader.ready { color: var(--ok); }
+.loader.fail { color: var(--ko); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+.chapter { font-family: var(--font-display); font-size: 0.8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 12px 0 -6px; }
+
+.ex {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0;
+}
+.ex.done { border-color: var(--ok); }
+.ex-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.num {
+  font-family: var(--font-display); font-weight: 700; min-width: 36px; height: 32px; padding: 0 8px;
+  border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent);
+}
+.ex.done .num { background: var(--ok); color: #fff; }
+.tag { font-size: 0.78rem; letter-spacing: .04em; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.status { margin-left: auto; font-size: 0.85rem; font-weight: 600; color: var(--ok); }
+.ex p { margin: 0; max-width: 68ch; }
+.ex code, .blank-code { font-family: var(--font-code); font-size: 0.9em; }
+.ex p code { background: var(--code-bg); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; }
+
+.editor { position: relative; display: flex; border: 1px solid var(--line); border-radius: 10px; background: var(--code-bg); overflow: hidden; }
+.editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.gutter {
+  font-family: var(--font-code); font-size: 14px; line-height: 1.6; color: var(--muted); opacity: .6;
+  padding: 12px 8px 12px 12px; text-align: right; user-select: none; white-space: pre; font-variant-numeric: tabular-nums;
+}
+.editor textarea {
+  flex: 1; min-width: 0; border: 0; outline: 0; resize: none; background: transparent; color: var(--ink);
+  font-family: var(--font-code); font-size: 14px; line-height: 1.6; padding: 12px 12px 12px 4px;
+  white-space: pre; overflow-x: auto; tab-size: 4; min-height: 7.5em;
+}
+
+.blank-code {
+  background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+  white-space: pre-wrap; line-height: 2; font-size: 15px; overflow-x: auto;
+}
+.blank-code input {
+  font: inherit; width: 7ch; padding: 1px 6px; border-radius: 5px; color: var(--ink);
+  border: 1px solid var(--accent); background: var(--surface);
+}
+.blank-code input.good { border-color: var(--ok); background: var(--ok-soft); }
+.blank-code input.bad { border-color: var(--ko); background: var(--ko-soft); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button {
+  font: 600 0.92rem var(--font-body); border-radius: 8px; padding: 8px 14px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.kbd { font-size: 0.78rem; color: var(--muted); margin-left: auto; }
+
+.console {
+  background: var(--console-bg); color: var(--console-fg); border-radius: 10px; padding: 12px 14px;
+  font-family: var(--font-code); font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+  max-height: 260px; overflow: auto;
+}
+.console .lbl { color: #8b9bb0; display: block; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
+.console .err { color: #ff9b92; }
+.console .empty { color: #8b9bb0; font-style: italic; }
+
+.results { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.results li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; padding: 8px 12px; border-radius: 8px; font-size: 0.93rem; }
+.results li.ok { background: var(--ok-soft); }
+.results li.ko { background: var(--ko-soft); }
+.results .ic { font-weight: 700; }
+.results li.ok .ic { color: var(--ok); }
+.results li.ko .ic { color: var(--ko); }
+.results .hint { display: block; color: var(--muted); font-size: 0.86rem; }
+.verdict { font-weight: 600; }
+.verdict.ok { color: var(--ok); }
+.verdict.ko { color: var(--ko); }
+
+details.solution { border-top: 1px dashed var(--line); padding-top: 10px; }
+details.solution summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.sol-grid { display: grid; gap: 10px; margin-top: 10px; }
+.sol-grid pre { margin: 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-family: var(--font-code); font-size: 13.5px; overflow-x: auto; }
+.sol-grid h4 { margin: 0 0 4px; font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+.explain { color: var(--muted); font-size: 0.92rem; }
+
+footer { color: var(--muted); font-size: 0.85rem; text-align: center; }
+@media (max-width: 520px) {
+  .ex { padding: 16px; }
+  .kbd { display: none; }
+  .brand h1 { font-size: 1.6rem; }
+}
+@media (prefers-reduced-motion: reduce) { .bar > i { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Py<span>Pratique</span></h1>
+      <p>Écris ton code, lance-le, vérifie. Python tourne directement dans ton navigateur.</p>
+      <div class="loader" id="loader"><span class="dot"></span><span id="loader-text">Chargement de Python…</span></div>
+    </div>
+    <div class="progress">
+      <span class="progress-label" id="progress-label">0 / 0 réussis</span>
+      <div class="bar"><i id="progress-bar"></i></div>
+    </div>
+  </header>
+  <main id="list" class="wrap" style="gap:20px"></main>
+  <footer>Prototype · tes réponses restent dans ce navigateur</footer>
+</div>
+
+<script type="text/python" id="pyrunner">
+from browser import window
+
+def _no_input(*args):
+    raise RuntimeError("input() n'est pas disponible dans les exercices")
+
+def run_user(src):
+    buf = []
+    def _print(*args, sep=" ", end="\n", file=None, flush=False):
+        buf.append(sep.join(str(a) for a in args) + end)
+    ns = {"__name__": "__main__", "input": _no_input, "print": _print}
+    err = []
+    try:
+        exec(src, ns)
+    except SyntaxError as e:
+        err = [type(e).__name__, str(getattr(e, "msg", e)), str(getattr(e, "lineno", "") or "")]
+    except BaseException as e:
+        line = ""
+        tb = e.__traceback__
+        while tb is not None:
+            line = str(tb.tb_lineno)
+            tb = tb.tb_next
+        err = [type(e).__name__, str(e), line]
+    vars_ = []
+    for k, v in ns.items():
+        if k.startswith("_") or k.startswith("$") or k in ("input", "print"):
+            continue
+        t = type(v).__name__
+        if t in ("module", "function", "type", "builtin_function_or_method"):
+            continue
+        try:
+            r = repr(v)
+            s = str(v)
+        except Exception:
+            r = s = "?"
+        vars_.append([k, t, r, s])
+    window.__pyDone("".join(buf), err, vars_)
+
+window.__pyRun = run_user
+window.__pyReady()
+</script>
+
+<script>
+/* ---------- Exercices ----------
+   type "code"  : code libre, vérifié en exécutant le code puis en testant les variables et la sortie.
+   type "blank" : texte à trous façon W3Schools, vérifié par comparaison tolérante. */
+const EXERCISES = [
+  {
+    id: "vars-abc", chapter: "Variables", type: "code",
+    statement: `Crée trois variables : <code>a</code> qui vaut <code>2</code>, <code>b</code> qui vaut <code>"Portugal"</code> et <code>c</code> qui vaut <code>19.4</code>. Affiche ensuite leurs trois valeurs dans la console.`,
+    starter: "# Écris ton code ici\n",
+    tests: [
+      ctx => expectVar(ctx, "a", "int", "2"),
+      ctx => expectVar(ctx, "b", "str", "Portugal"),
+      ctx => expectVar(ctx, "c", "float", "19.4"),
+      ctx => expectPrinted(ctx, ["2", "Portugal", "19.4"]),
+    ],
+    solution: `a = 2\nb = "Portugal"\nc = 19.4\nprint(a, b, c)`,
+    alternatives: [
+      `a, b, c = 2, "Portugal", 19.4\nprint(a)\nprint(b)\nprint(c)`,
+      `a = 2\nb = 'Portugal'\nc = 19.4\nprint(f"a = {a}, b = {b}, c = {c}")`,
+    ],
+    explain: "Toutes ces versions sont acceptées : on vérifie la valeur et le type des variables, puis que les valeurs apparaissent dans la console, peu importe la mise en forme."
+  },
+  {
+    id: "reaffect", chapter: "Variables", type: "code",
+    statement: `Crée une variable qui contient le texte <code>"coucou"</code>. Plus bas dans le script, donne-lui la valeur <code>"tout va bien"</code>, puis affiche-la.`,
+    starter: "",
+    tests: [
+      ctx => ({
+        ok: /(["'])coucou\1/.test(ctx.src),
+        label: "La valeur \"coucou\" est bien affectée au départ",
+        hint: "Commence par une ligne du genre : message = \"coucou\""
+      }),
+      ctx => {
+        const v = ctx.vars.find(v => v.type === "str" && v.str === "tout va bien");
+        return { ok: !!v, label: "Une variable contient \"tout va bien\" à la fin", hint: v ? "" : "Aucune variable ne contient exactement \"tout va bien\" (attention aux majuscules et aux espaces)." };
+      },
+      ctx => {
+        const still = ctx.vars.filter(v => v.str === "coucou");
+        const fin = ctx.vars.filter(v => v.str === "tout va bien");
+        const ok = still.length === 0 && fin.length >= 1;
+        return { ok, label: "C'est la même variable qui a été réaffectée",
+          hint: still.length ? `La variable ${still[0].name} vaut encore "coucou" : il faut réaffecter cette variable, pas en créer une nouvelle.` : "" };
+      },
+      ctx => {
+        const lines = ctx.out.split("\n").map(l => l.trim()).filter(Boolean);
+        const last = lines[lines.length - 1];
+        return { ok: last === "tout va bien", label: "La console affiche la valeur finale",
+          hint: !lines.length ? "Rien n'a été affiché : utilise print()." : `La dernière ligne affichée est « ${last} ».` };
+      },
+    ],
+    solution: `texte = "coucou"\ntexte = "tout va bien"\nprint(texte)`,
+    alternatives: [`message = 'coucou'\nprint(message)\nmessage = 'tout va bien'\nprint(message)`],
+    explain: "Le nom de la variable est libre : on cherche la variable qui contient la valeur finale."
+  },
+  {
+    id: "convert-str", chapter: "Types et conversions", type: "code",
+    statement: `Crée <code>m = 7</code> et <code>n = 12.9</code> (ce sont des nombres). Transforme-les en texte (type <code>str</code>), puis affiche le type de chacune pour vérifier.`,
+    starter: "",
+    tests: [
+      ctx => ({ ok: /\bm\s*=\s*7\b/.test(ctx.src) && /\bn\s*=\s*12\.9\b/.test(ctx.src),
+        label: "m et n reçoivent d'abord 7 et 12.9",
+        hint: "Il faut d'abord écrire m = 7 et n = 12.9 (en nombres, sans guillemets)." }),
+      ctx => expectVar(ctx, "m", "str", "7"),
+      ctx => expectVar(ctx, "n", "str", "12.9"),
+      ctx => {
+        const count = (ctx.out.match(/<class 'str'>/g) || []).length;
+        return { ok: count >= 2, label: "Le type des deux variables est affiché",
+          hint: count === 1 ? "Un seul type affiché : il en faut deux." : "Affiche le résultat de type(m) et type(n) avec print()." };
+      },
+    ],
+    solution: `m = 7\nn = 12.9\nm = str(m)\nn = str(n)\nprint(type(m), type(n))`,
+    alternatives: [`m, n = 7, 12.9\nm, n = str(m), str(n)\nprint(type(m))\nprint(type(n))`, `m = 7\nn = 12.9\nm = f"{m}"\nn = f"{n}"\nprint(type(m))\nprint(type(n))`],
+    explain: "str(m) et f\"{m}\" donnent toutes les deux une chaîne : les deux sont acceptées."
+  },
+  {
+    id: "blank-int", chapter: "Texte à trous", type: "blank",
+    statement: "Complète le code pour convertir la chaîne en nombre entier, puis afficher son type.",
+    template: `x = "42"\ny = [[int]](x)\nprint([[type]](y))`,
+    explain: "int() convertit en entier, type() renvoie le type d'une valeur."
+  },
+  {
+    id: "blank-loop", chapter: "Texte à trous", type: "blank",
+    statement: "Complète la boucle pour afficher les nombres de 0 à 4.",
+    template: `[[for]] i in [[range]](5):\n    print(i)`,
+    explain: "range(5) produit 0, 1, 2, 3, 4."
+  },
+];
+
+/* ---------- Aides de test ---------- */
+function expectVar(ctx, name, type, str) {
+  const v = ctx.vars.find(v => v.name === name);
+  const label = `${name} vaut ${type === "str" ? `"${str}"` : str} (${type})`;
+  if (!v) return { ok: false, label, hint: `La variable ${name} n'existe pas.${ctx.err ? " Ton code s'est peut-être arrêté avant." : ""}` };
+  if (v.type === type && v.str === str) return { ok: true, label };
+  if (v.str === str) return { ok: false, label, hint: `${name} a la bonne valeur mais le mauvais type : ${v.type} au lieu de ${type}.` };
+  if (v.str.toLowerCase() === str.toLowerCase()) return { ok: false, label, hint: `Attention aux majuscules : ${name} vaut ${v.repr}.` };
+  return { ok: false, label, hint: `${name} vaut actuellement ${v.repr} (${v.type}).` };
+}
+function expectPrinted(ctx, values) {
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const missing = values.filter(val => !new RegExp(`(?<![\\w.])${esc(val)}(?![\\w.])`).test(ctx.out));
+  return { ok: missing.length === 0, label: "Les trois valeurs sont affichées dans la console",
+    hint: !ctx.out.trim() ? "Rien n'a été affiché : utilise print()." : `Il manque dans la console : ${missing.join(", ")}` };
+}
+
+const FR_ERRORS = {
+  NameError: "Tu utilises un nom qui n'existe pas (faute de frappe, ou variable pas encore créée ?).",
+  SyntaxError: "Python ne comprend pas cette ligne : vérifie les parenthèses, les guillemets et les « : ».",
+  IndentationError: "Problème d'indentation : vérifie les espaces en début de ligne.",
+  TypeError: "Opération impossible entre ces types (par exemple additionner un texte et un nombre).",
+  ValueError: "La valeur ne convient pas (par exemple int(\"abc\")).",
+  ZeroDivisionError: "Division par zéro.",
+};
+
+/* ---------- Stockage local ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("pyp:" + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("pyp:" + k, JSON.stringify(v)); } catch {} },
+};
+const done = new Set(store.get("done", []));
+
+/* ---------- Exécution Python ---------- */
+let pyReady = false, pending = null;
+window.__pyReady = () => {
+  pyReady = true;
+  const l = document.getElementById("loader");
+  l.classList.add("ready");
+  document.getElementById("loader-text").textContent = "Python est prêt";
+  document.querySelectorAll("[data-needs-py]").forEach(b => b.disabled = false);
+};
+window.__pyDone = (out, err, vars) => {
+  const cb = pending; pending = null;
+  const e = Array.from(err || [], String);
+  cb && cb({ out: String(out), err: e.length ? e : null,
+    vars: Array.from(vars, v => ({ name: String(v[0]), type: String(v[1]), repr: String(v[2]), str: String(v[3]) })) });
+};
+function runPython(src) {
+  return new Promise(resolve => {
+    pending = resolve;
+    try { window.__pyRun(src); }
+    catch (e) { pending = null; resolve({ out: "", err: ["Erreur", String(e && e.message || e), ""], vars: [] }); }
+  });
+}
+
+/* ---------- Rendu ---------- */
+const el = (tag, attrs = {}, html = "") => { const e = document.createElement(tag); Object.assign(e, attrs); if (html) e.innerHTML = html; return e; };
+const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function renderConsole(box, res) {
+  let html = `<span class="lbl">Console</span>`;
+  if (res.out) html += escapeHtml(res.out);
+  if (res.err) {
+    const [type, msg, line] = res.err;
+    html += `<span class="err">${escapeHtml(type)}${line ? ` (ligne ${escapeHtml(line)})` : ""} : ${escapeHtml(msg)}</span>`;
+    if (FR_ERRORS[type]) html += `\n<span class="err">→ ${escapeHtml(FR_ERRORS[type])}</span>`;
+  }
+  if (!res.out && !res.err) html += `<span class="empty">(rien n'a été affiché)</span>`;
+  box.innerHTML = html;
+  box.hidden = false;
+}
+
+function markDone(ex, card, ok) {
+  if (ok) done.add(ex.id); else done.delete(ex.id);
+  store.set("done", [...done]);
+  card.classList.toggle("done", done.has(ex.id));
+  card.querySelector(".status").textContent = done.has(ex.id) ? "✓ Réussi" : "";
+  updateProgress();
+}
+function updateProgress() {
+  const n = EXERCISES.filter(e => done.has(e.id)).length;
+  document.getElementById("progress-label").textContent = `${n} / ${EXERCISES.length} réussis`;
+  document.getElementById("progress-bar").style.width = (100 * n / EXERCISES.length) + "%";
+}
+
+function solutionBlock(ex) {
+  const d = el("details", { className: "solution" });
+  let inner = `<summary>Voir la correction</summary><div class="sol-grid">`;
+  if (ex.type === "code") {
+    inner += `<div><h4>Solution proposée</h4><pre>${escapeHtml(ex.solution)}</pre></div>`;
+    (ex.alternatives || []).forEach((a, i) => inner += `<div><h4>Autre réponse acceptée ${i + 1}</h4><pre>${escapeHtml(a)}</pre></div>`);
+  } else {
+    inner += `<div><h4>Solution</h4><pre>${escapeHtml(ex.template.replace(/\[\[(.+?)\]\]/g, "$1"))}</pre></div>`;
+  }
+  inner += `<p class="explain">${escapeHtml(ex.explain || "")}</p></div>`;
+  d.innerHTML = inner;
+  return d;
+}
+
+function renderCode(ex, idx, card) {
+  const editor = el("div", { className: "editor" });
+  const gutter = el("div", { className: "gutter", ariaHidden: "true" });
+  const ta = el("textarea", { id: "code-" + ex.id, spellcheck: false, autocapitalize: "off", autocomplete: "off" });
+  ta.setAttribute("aria-label", `Ton code pour l'exercice ${idx + 1}`);
+  ta.value = store.get("code:" + ex.id, ex.starter || "");
+  editor.append(gutter, ta);
+
+  const sync = () => {
+    const lines = Math.max(ta.value.split("\n").length, 5);
+    gutter.textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
+    ta.rows = lines;
+    store.set("code:" + ex.id, ta.value);
+  };
+  ta.addEventListener("input", sync);
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Tab" && !e.shiftKey) {
+      e.preventDefault();
+      const s = ta.selectionStart;
+      ta.setRangeText("    ", s, ta.selectionEnd, "end"); sync();
+    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault(); check.click();
+    }
+  });
+  sync();
+
+  const actions = el("div", { className: "actions" });
+  const run = el("button", { type: "button", textContent: "▶ Exécuter", disabled: !pyReady });
+  const check = el("button", { type: "button", className: "primary", textContent: "Vérifier", disabled: !pyReady });
+  const reset = el("button", { type: "button", textContent: "Effacer" });
+  run.dataset.needsPy = ""; check.dataset.needsPy = "";
+  actions.append(check, run, reset, el("span", { className: "kbd", textContent: "Ctrl + Entrée pour vérifier" }));
+
+  const cons = el("div", { className: "console", hidden: true });
+  cons.setAttribute("aria-live", "polite");
+  const verdict = el("div", { className: "verdict", hidden: true });
+  const results = el("ul", { className: "results", hidden: true });
+
+  run.onclick = async () => {
+    const res = await runPython(ta.value);
+    renderConsole(cons, res);
+    results.hidden = verdict.hidden = true;
+  };
+  check.onclick = async () => {
+    const src = ta.value;
+    const res = await runPython(src);
+    renderConsole(cons, res);
+    const ctx = { ...res, src };
+    const outcomes = ex.tests.map(t => { try { return t(ctx); } catch (e) { return { ok: false, label: "Test", hint: String(e) }; } });
+    results.innerHTML = outcomes.map(o => `<li class="${o.ok ? "ok" : "ko"}"><span class="ic">${o.ok ? "✓" : "✗"}</span><span>${escapeHtml(o.label)}${!o.ok && o.hint ? `<span class="hint">${escapeHtml(o.hint)}</span>` : ""}</span></li>`).join("");
+    const all = outcomes.every(o => o.ok) && !res.err;
+    verdict.className = "verdict " + (all ? "ok" : "ko");
+    verdict.textContent = all ? "Bravo, tout est bon !" : res.err ? "Ton code a planté avant la fin : corrige l'erreur affichée dans la console." : `${outcomes.filter(o => o.ok).length} / ${outcomes.length} vérifications réussies.`;
+    results.hidden = verdict.hidden = false;
+    if (all) markDone(ex, card, true);
+  };
+  reset.onclick = () => { ta.value = ex.starter || ""; sync(); cons.hidden = results.hidden = verdict.hidden = true; markDone(ex, card, false); ta.focus(); };
+
+  card.append(editor, actions, cons, verdict, results);
+}
+
+function renderBlank(ex, idx, card) {
+  const box = el("div", { className: "blank-code" });
+  const answers = [];
+  let html = escapeHtml(ex.template).replace(/\[\[(.+?)\]\]/g, (_, ans) => {
+    const i = answers.push(ans) - 1;
+    return `<input id="blank-${ex.id}-${i}" data-i="${i}" aria-label="Trou ${i + 1}" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:${Math.max(ans.length + 2, 6)}ch">`;
+  });
+  box.innerHTML = html;
+  const saved = store.get("blank:" + ex.id, []);
+  const inputs = [...box.querySelectorAll("input")];
+  inputs.forEach((inp, i) => {
+    inp.value = saved[i] || "";
+    inp.addEventListener("input", () => { inp.classList.remove("good", "bad"); store.set("blank:" + ex.id, inputs.map(x => x.value)); });
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") check.click(); });
+  });
+
+  const actions = el("div", { className: "actions" });
+  const check = el("button", { type: "button", className: "primary", textContent: "Vérifier" });
+  actions.append(check);
+  const verdict = el("div", { className: "verdict", hidden: true });
+
+  // Comparaison tolérante : espaces ignorés, et "int()" accepté pour "int"
+  const norm = s => s.trim().replace(/\s+/g, "").replace(/\(\)$/, "");
+  check.onclick = () => {
+    let good = 0;
+    inputs.forEach((inp, i) => {
+      const ok = norm(inp.value) === norm(answers[i]);
+      inp.classList.toggle("good", ok); inp.classList.toggle("bad", !ok);
+      if (ok) good++;
+    });
+    const all = good === answers.length;
+    verdict.className = "verdict " + (all ? "ok" : "ko");
+    verdict.textContent = all ? "Bravo, tout est bon !" : `${good} / ${answers.length} trous corrects. Les cases en rouge sont à revoir.`;
+    verdict.hidden = false;
+    if (all) markDone(ex, card, true);
+  };
+  card.append(box, actions, verdict);
+}
+
+function render() {
+  const list = document.getElementById("list");
+  let lastChapter = null;
+  EXERCISES.forEach((ex, idx) => {
+    if (ex.chapter !== lastChapter) { list.append(el("h2", { className: "chapter", textContent: ex.chapter })); lastChapter = ex.chapter; }
+    const card = el("section", { className: "ex" + (done.has(ex.id) ? " done" : ""), id: "ex-" + ex.id });
+    const head = el("div", { className: "ex-head" });
+    head.innerHTML = `<span class="num">${idx + 1}</span><span class="tag">${ex.type === "code" ? "Code libre" : "Texte à trous"}</span><span class="status">${done.has(ex.id) ? "✓ Réussi" : ""}</span>`;
+    card.append(head, el("p", {}, ex.statement));
+    (ex.type === "code" ? renderCode : renderBlank)(ex, idx, card);
+    card.append(solutionBlock(ex));
+    list.append(card);
+  });
+  updateProgress();
+}
+render();
+
+/* ---------- Démarrage de Python (Brython) ---------- */
+function bootPython() {
+  if (typeof brython !== "function") return bootFail();
+  // Brython lance tout seul les scripts text/python au chargement de la page
+  setTimeout(() => { if (!pyReady) bootFail(); }, 15000);
+}
+function bootFail() {
+  const l = document.getElementById("loader");
+  l.classList.add("fail");
+  document.getElementById("loader-text").textContent = "Python n'a pas pu se charger. Les textes à trous fonctionnent quand même.";
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/brython@3.13.1/brython.min.js" onload="bootPython()" onerror="bootPython()"></script>
