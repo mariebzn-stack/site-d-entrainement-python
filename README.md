@@ -36,6 +36,15 @@ Les **tests sont écrits en Python**. Ils s'exécutent après le code de l'élè
 | `variable(nom, valeur)` | vérifie qu'une variable existe, avec la bonne valeur **et** le bon type, et donne un indice précis sinon |
 | `affiche(v1, v2, …, label=...)` | vérifie que ces valeurs apparaissent dans la console, quelle que soit la mise en forme |
 | `verifier(label, condition, indice)` | une vérification libre : `label` s'affiche toujours, `indice` seulement en cas d'échec |
+| `fonctions` | dictionnaire des fonctions définies par l'élève : on peut les appeler, par exemple `fonctions["double"](3)` |
+| `relancer_avec(nom, valeur)` | relance le code de l'élève en remplaçant sa ligne `nom = ...` par `nom = valeur`. Renvoie `(variables, sortie, erreur)`, ou `None` si la ligne est introuvable |
+
+`relancer_avec` sert à vérifier qu'un programme marche pour d'autres valeurs que celle de l'énoncé (les deux branches d'un `if`, un calcul qui n'est pas écrit en dur…) :
+
+```python
+essai = relancer_avec("note", 7)
+verifier("Avec note = 7, le script affiche Refusé", essai and "Refusé" in essai[1])
+```
 
 Exemple de vérification libre :
 

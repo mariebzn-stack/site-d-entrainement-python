@@ -213,8 +213,8 @@ def _nom_type(v):
     return type(v).__name__
 
 
-def run_user(src, tests_src):
-    # 1. Exécution du code de l'élève, en capturant ce qu'il affiche
+def _executer(src):
+    """Exécute le code de l'élève. Renvoie (variables, fonctions, sortie, erreur)."""
     buf = []
 
     def _print(*args, sep=" ", end="\n", file=None, flush=False):
@@ -234,12 +234,34 @@ def run_user(src, tests_src):
             tb = tb.tb_next
         err = [type(e).__name__, str(e), line]
 
-    variables = {
-        k: v for k, v in ns.items()
-        if not k.startswith("_") and not k.startswith("$") and k not in IGNORES
-        and _nom_type(v) not in TYPES_IGNORES
-    }
-    sortie = "".join(buf)
+    variables, fonctions = {}, {}
+    for k, v in ns.items():
+        if k.startswith("_") or k.startswith("$") or k in IGNORES:
+            continue
+        if _nom_type(v) == "function":
+            fonctions[k] = v
+        elif _nom_type(v) not in TYPES_IGNORES:
+            variables[k] = v
+    return variables, fonctions, "".join(buf), err
+
+
+def _remplacer_affectation(src, nom, valeur):
+    """Remplace la première ligne « nom = ... » du code par « nom = valeur »."""
+    lignes = src.split("\n")
+    for i, ligne in enumerate(lignes):
+        texte = ligne.lstrip()
+        if texte.startswith(nom):
+            reste = texte[len(nom):].lstrip()
+            if reste.startswith("=") and not reste.startswith("=="):
+                retrait = ligne[:len(ligne) - len(texte)]
+                lignes[i] = f"{retrait}{nom} = {valeur!r}"
+                return "\n".join(lignes)
+    return None
+
+
+def run_user(src, tests_src):
+    # 1. Exécution du code de l'élève
+    variables, fonctions, sortie, err = _executer(src)
 
     # 2. Outils disponibles dans les tests des exercices
     resultats = []
@@ -274,12 +296,22 @@ def run_user(src, tests_src):
             indice = "Il manque dans la console : " + ", ".join(manquantes)
         verifier(label, not manquantes, indice)
 
+    def relancer_avec(nom, valeur):
+        """Relance le code de l'élève en changeant la valeur de départ d'une variable.
+        Renvoie (variables, sortie, erreur), ou None si la ligne « nom = ... » est introuvable."""
+        nouveau = _remplacer_affectation(src, nom, valeur)
+        if nouveau is None:
+            return None
+        v2, f2, s2, e2 = _executer(nouveau)
+        return v2, s2, (e2[0] if e2 else None)
+
     # 3. Exécution des tests de l'exercice
     if tests_src:
         env = {
-            "variables": variables, "sortie": sortie, "code": src,
+            "variables": variables, "fonctions": fonctions, "sortie": sortie, "code": src,
             "erreur": err[0] if err else None,
             "verifier": verifier, "variable": variable, "affiche": affiche,
+            "relancer_avec": relancer_avec,
         }
         try:
             exec(tests_src, env)
@@ -361,6 +393,90 @@ const EXERCISES = [
     explain: "str(m) et f\"{m}\" donnent toutes les deux une chaîne : les deux sont acceptées."
   },
   {
+    id: "age-int", chapter: "Types et conversions", type: "code",
+    statement: `La variable <code>age_texte</code> contient <code>"17"</code> : c'est du texte, comme ce que renvoie <code>input()</code>. Convertissez-la en nombre entier dans une variable <code>age</code>, puis affichez l'âge de l'an prochain sous la forme : <code>L'an prochain, tu auras 18 ans</code>.`,
+    starter: 'age_texte = "17"\n',
+    tests: py`
+      variable("age_texte", "17")
+      variable("age", 17)
+      verifier("La phrase demandée est affichée", "an prochain" in sortie and "18" in sortie,
+               "Affiche une phrase du genre : L'an prochain, tu auras 18 ans")
+      essai = relancer_avec("age_texte", "30")
+      verifier("Le calcul marche pour n'importe quel âge (essayé avec 30)", essai and "31" in essai[1],
+               "Avec age_texte = \"30\", ton script devrait afficher 31 : calcule age + 1 au lieu d'écrire 18 directement.")
+    `,
+    solution: `age_texte = "17"\nage = int(age_texte)\nprint("L'an prochain, tu auras", age + 1, "ans")`,
+    alternatives: [`age_texte = "17"\nage = int(age_texte)\nprint(f"L'an prochain, tu auras {age + 1} ans")`],
+    explain: "\"17\" + 1 provoque une erreur : on ne peut pas additionner du texte et un nombre. Il faut d'abord convertir avec int()."
+  },
+  {
+    id: "if-note", chapter: "Conditions", type: "code",
+    statement: `Créez une variable <code>note</code> valant <code>14</code>. Si la note est supérieure ou égale à 10, affichez <code>Admis</code>, sinon affichez <code>Refusé</code>.`,
+    starter: "",
+    tests: py`
+      variable("note", 14)
+      lignes = [l.strip() for l in sortie.splitlines() if l.strip()]
+      verifier('Avec note = 14, le script affiche "Admis"', lignes == ["Admis"],
+               f"Le script affiche : {' / '.join(lignes)}" if lignes else "Rien n'a été affiché.")
+      for essai, attendu in [(7, "Refusé"), (10, "Admis")]:
+          r = relancer_avec("note", essai)
+          lignes2 = [l.strip() for l in r[1].splitlines() if l.strip()] if r else []
+          if lignes2 == ["Refuse"]:
+              indice = "Presque : il manque l'accent, on attend Refusé."
+          elif not r:
+              indice = "Crée d'abord la variable avec une ligne note = 14."
+          else:
+              indice = f"Avec note = {essai}, ton script affiche : {' / '.join(lignes2) or 'rien'}"
+          verifier(f'Avec note = {essai}, le script affiche "{attendu}"', lignes2 == [attendu], indice)
+    `,
+    solution: `note = 14\nif note >= 10:\n    print("Admis")\nelse:\n    print("Refusé")`,
+    alternatives: [`note = 14\nif note < 10:\n    print("Refusé")\nelse:\n    print("Admis")`],
+    explain: "Le test relance ton code avec d'autres notes (7 et 10) pour vérifier les deux cas. 10 doit donner Admis : c'est >= et pas >."
+  },
+  {
+    id: "boucle-table", chapter: "Boucles", type: "code",
+    statement: `Avec une boucle, affichez la table de multiplication de 7, de <code>7 x 1 = 7</code> jusqu'à <code>7 x 10 = 70</code>, une ligne par calcul.`,
+    starter: "",
+    tests: py`
+      attendu = [f"7 x {i} = {7 * i}" for i in range(1, 11)]
+      lignes = [l.strip() for l in sortie.splitlines() if l.strip()]
+      compacte = lambda t: t.replace(" ", "").replace("*", "x").lower()
+      verifier("Tu utilises une boucle", any(l.strip().startswith(("for ", "while ")) for l in code.splitlines()),
+               "Écris le calcul une seule fois dans une boucle for (ou while), au lieu de 10 print().")
+      verifier("10 lignes sont affichées", len(lignes) == 10, f"Ton script affiche {len(lignes)} ligne(s).")
+      fausses = [(a, b) for a, b in zip(attendu, lignes) if compacte(a) != compacte(b)]
+      verifier("Chaque ligne a la forme 7 x 1 = 7", lignes and not fausses and len(lignes) >= 10,
+               f"On attendait « {fausses[0][0]} » mais ton script affiche « {fausses[0][1]} »." if fausses else "")
+    `,
+    solution: `for i in range(1, 11):\n    print(7, "x", i, "=", 7 * i)`,
+    alternatives: [`for i in range(1, 11):\n    print(f"7 x {i} = {7 * i}")`, `i = 1\nwhile i <= 10:\n    print(f"7 x {i} = {7 * i}")\n    i += 1`],
+    explain: "range(1, 11) va de 1 à 10 : la borne de fin n'est pas incluse."
+  },
+  {
+    id: "fonction-double", chapter: "Fonctions", type: "code",
+    statement: `Écrivez une fonction <code>double(x)</code> qui <strong>renvoie</strong> (avec <code>return</code>) le double du nombre <code>x</code>. Tu peux la tester avec <code>print(double(4))</code>.`,
+    starter: "def double(x):\n    ",
+    tests: py`
+      f = fonctions.get("double")
+      verifier("La fonction double existe", f is not None, "Définis-la avec : def double(x):")
+      if f:
+          for x, att in [(3, 6), (-2, -4), (0.5, 1.0), (0, 0)]:
+              try:
+                  r = f(x)
+                  ok = r == att
+                  indice = f"double({x}) renvoie {r!r} au lieu de {att!r}."
+                  if r is None:
+                      indice += " As-tu oublié return ? print() affiche une valeur mais ne la renvoie pas."
+              except Exception as e:
+                  ok = False
+                  indice = f"double({x}) provoque une erreur : {type(e).__name__} : {e}"
+              verifier(f"double({x}) renvoie {att}", ok, indice)
+    `,
+    solution: `def double(x):\n    return 2 * x\n\nprint(double(4))`,
+    alternatives: [`def double(x):\n    resultat = x + x\n    return resultat`],
+    explain: "Le test appelle ta fonction avec plusieurs valeurs, dont un nombre négatif et un nombre à virgule."
+  },
+  {
     id: "blank-int", chapter: "Texte à trous", type: "blank",
     statement: "Complète le code pour convertir la chaîne en nombre entier, puis afficher son type.",
     template: `x = "42"\ny = [[int]](x)\nprint([[type]](y))`,
@@ -371,6 +487,12 @@ const EXERCISES = [
     statement: "Complète la boucle pour afficher les nombres de 0 à 4.",
     template: `[[for]] i in [[range]](5):\n    print(i)`,
     explain: "range(5) produit 0, 1, 2, 3, 4."
+  },
+  {
+    id: "blank-liste", chapter: "Texte à trous", type: "blank",
+    statement: "Complète le code pour ajouter \"banane\" à la fin de la liste, puis afficher le nombre d'éléments de la liste (3).",
+    template: `fruits = ["pomme", "kiwi"]\nfruits.[[append]]("banane")\nprint([[len]](fruits))`,
+    explain: "append() ajoute un élément à la fin d'une liste, len() donne sa longueur."
   },
 ];
 
