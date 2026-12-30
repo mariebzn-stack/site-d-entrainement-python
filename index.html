@@ -176,13 +176,41 @@ footer { color: var(--muted); font-size: 0.85rem; text-align: center; }
 <script type="text/python" id="pyrunner">
 from browser import window
 
+IGNORES = ("input", "print")
+TYPES_IGNORES = ("module", "function", "type", "builtin_function_or_method")
+
+
 def _no_input(*args):
     raise RuntimeError("input() n'est pas disponible dans les exercices")
 
-def run_user(src):
+
+def _apparait(valeur, texte):
+    """Vrai si valeur apparaît dans texte comme un « mot » entier (2 ne compte pas dans 12 ni dans 19.2)."""
+    v = str(valeur)
+    debut = 0
+    while True:
+        i = texte.find(v, debut)
+        if i < 0:
+            return False
+        avant = texte[i - 1] if i > 0 else " "
+        fin = i + len(v)
+        apres = texte[fin] if fin < len(texte) else " "
+        if not (avant.isalnum() or avant in "._") and not (apres.isalnum() or apres in "._"):
+            return True
+        debut = i + 1
+
+
+def _nom_type(v):
+    return type(v).__name__
+
+
+def run_user(src, tests_src):
+    # 1. Exécution du code de l'élève, en capturant ce qu'il affiche
     buf = []
+
     def _print(*args, sep=" ", end="\n", file=None, flush=False):
         buf.append(sep.join(str(a) for a in args) + end)
+
     ns = {"__name__": "__main__", "input": _no_input, "print": _print}
     err = []
     try:
@@ -196,20 +224,62 @@ def run_user(src):
             line = str(tb.tb_lineno)
             tb = tb.tb_next
         err = [type(e).__name__, str(e), line]
-    vars_ = []
-    for k, v in ns.items():
-        if k.startswith("_") or k.startswith("$") or k in ("input", "print"):
-            continue
-        t = type(v).__name__
-        if t in ("module", "function", "type", "builtin_function_or_method"):
-            continue
+
+    variables = {
+        k: v for k, v in ns.items()
+        if not k.startswith("_") and not k.startswith("$") and k not in IGNORES
+        and _nom_type(v) not in TYPES_IGNORES
+    }
+    sortie = "".join(buf)
+
+    # 2. Outils disponibles dans les tests des exercices
+    resultats = []
+
+    def verifier(label, condition, indice=""):
+        resultats.append([str(label), "1" if condition else "", str(indice or "")])
+
+    def variable(nom, attendu):
+        t = _nom_type(attendu)
+        label = f"{nom} vaut {attendu!r} ({t})"
+        if nom not in variables:
+            indice = f"La variable {nom} n'existe pas."
+            if err:
+                indice += " Ton code s'est peut-être arrêté avant."
+            return verifier(label, False, indice)
+        v = variables[nom]
+        if type(v) is type(attendu) and v == attendu:
+            return verifier(label, True)
+        if str(v) == str(attendu):
+            indice = f"{nom} a la bonne valeur mais le mauvais type : {_nom_type(v)} au lieu de {t}."
+        elif isinstance(v, str) and isinstance(attendu, str) and v.lower() == attendu.lower():
+            indice = f"Attention aux majuscules : {nom} vaut {v!r}."
+        else:
+            indice = f"{nom} vaut actuellement {v!r} ({_nom_type(v)})."
+        verifier(label, False, indice)
+
+    def affiche(*valeurs, label="Les valeurs attendues sont affichées dans la console"):
+        manquantes = [str(v) for v in valeurs if not _apparait(v, sortie)]
+        if not sortie.strip():
+            indice = "Rien n'a été affiché : utilise print()."
+        else:
+            indice = "Il manque dans la console : " + ", ".join(manquantes)
+        verifier(label, not manquantes, indice)
+
+    # 3. Exécution des tests de l'exercice
+    if tests_src:
+        env = {
+            "variables": variables, "sortie": sortie, "code": src,
+            "erreur": err[0] if err else None,
+            "verifier": verifier, "variable": variable, "affiche": affiche,
+        }
         try:
-            r = repr(v)
-            s = str(v)
-        except Exception:
-            r = s = "?"
-        vars_.append([k, t, r, s])
-    window.__pyDone("".join(buf), err, vars_)
+            exec(tests_src, env)
+        except BaseException as e:
+            verifier("Le test de cet exercice a lui-même planté (ce n'est pas la faute de ton code)", False,
+                     f"{type(e).__name__} : {e}")
+
+    window.__pyDone(sortie, err, resultats)
+
 
 window.__pyRun = run_user
 window.__pyReady()
@@ -224,12 +294,12 @@ const EXERCISES = [
     id: "vars-abc", chapter: "Variables", type: "code",
     statement: `Crée trois variables : <code>a</code> qui vaut <code>2</code>, <code>b</code> qui vaut <code>"Portugal"</code> et <code>c</code> qui vaut <code>19.4</code>. Affiche ensuite leurs trois valeurs dans la console.`,
     starter: "# Écris ton code ici\n",
-    tests: [
-      ctx => expectVar(ctx, "a", "int", "2"),
-      ctx => expectVar(ctx, "b", "str", "Portugal"),
-      ctx => expectVar(ctx, "c", "float", "19.4"),
-      ctx => expectPrinted(ctx, ["2", "Portugal", "19.4"]),
-    ],
+    tests: py`
+      variable("a", 2)
+      variable("b", "Portugal")
+      variable("c", 19.4)
+      affiche(2, "Portugal", 19.4, label="Les trois valeurs sont affichées dans la console")
+    `,
     solution: `a = 2\nb = "Portugal"\nc = 19.4\nprint(a, b, c)`,
     alternatives: [
       `a, b, c = 2, "Portugal", 19.4\nprint(a)\nprint(b)\nprint(c)`,
@@ -241,30 +311,23 @@ const EXERCISES = [
     id: "reaffect", chapter: "Variables", type: "code",
     statement: `Crée une variable qui contient le texte <code>"coucou"</code>. Plus bas dans le script, donne-lui la valeur <code>"tout va bien"</code>, puis affiche-la.`,
     starter: "",
-    tests: [
-      ctx => ({
-        ok: /(["'])coucou\1/.test(ctx.src),
-        label: "La valeur \"coucou\" est bien affectée au départ",
-        hint: "Commence par une ligne du genre : message = \"coucou\""
-      }),
-      ctx => {
-        const v = ctx.vars.find(v => v.type === "str" && v.str === "tout va bien");
-        return { ok: !!v, label: "Une variable contient \"tout va bien\" à la fin", hint: v ? "" : "Aucune variable ne contient exactement \"tout va bien\" (attention aux majuscules et aux espaces)." };
-      },
-      ctx => {
-        const still = ctx.vars.filter(v => v.str === "coucou");
-        const fin = ctx.vars.filter(v => v.str === "tout va bien");
-        const ok = still.length === 0 && fin.length >= 1;
-        return { ok, label: "C'est la même variable qui a été réaffectée",
-          hint: still.length ? `La variable ${still[0].name} vaut encore "coucou" : il faut réaffecter cette variable, pas en créer une nouvelle.` : "" };
-      },
-      ctx => {
-        const lines = ctx.out.split("\n").map(l => l.trim()).filter(Boolean);
-        const last = lines[lines.length - 1];
-        return { ok: last === "tout va bien", label: "La console affiche la valeur finale",
-          hint: !lines.length ? "Rien n'a été affiché : utilise print()." : `La dernière ligne affichée est « ${last} ».` };
-      },
-    ],
+    tests: py`
+      verifier("La valeur \"coucou\" est bien affectée au départ",
+               '"coucou"' in code or "'coucou'" in code,
+               'Commence par une ligne du genre : message = "coucou"')
+
+      finales = [nom for nom, v in variables.items() if v == "tout va bien"]
+      verifier('Une variable contient "tout va bien" à la fin', finales,
+               'Aucune variable ne contient exactement "tout va bien" (attention aux majuscules et aux espaces).')
+
+      restes = [nom for nom, v in variables.items() if v == "coucou"]
+      verifier("C'est la même variable qui a été réaffectée", finales and not restes,
+               f'La variable {restes[0]} vaut encore "coucou" : il faut réaffecter cette variable, pas en créer une nouvelle.' if restes else "")
+
+      lignes = [l.strip() for l in sortie.splitlines() if l.strip()]
+      verifier("La console affiche la valeur finale", lignes and lignes[-1] == "tout va bien",
+               f"La dernière ligne affichée est « {lignes[-1]} »." if lignes else "Rien n'a été affiché : utilise print().")
+    `,
     solution: `texte = "coucou"\ntexte = "tout va bien"\nprint(texte)`,
     alternatives: [`message = 'coucou'\nprint(message)\nmessage = 'tout va bien'\nprint(message)`],
     explain: "Le nom de la variable est libre : on cherche la variable qui contient la valeur finale."
@@ -273,18 +336,17 @@ const EXERCISES = [
     id: "convert-str", chapter: "Types et conversions", type: "code",
     statement: `Crée <code>m = 7</code> et <code>n = 12.9</code> (ce sont des nombres). Transforme-les en texte (type <code>str</code>), puis affiche le type de chacune pour vérifier.`,
     starter: "",
-    tests: [
-      ctx => ({ ok: /\bm\s*=\s*7\b/.test(ctx.src) && /\bn\s*=\s*12\.9\b/.test(ctx.src),
-        label: "m et n reçoivent d'abord 7 et 12.9",
-        hint: "Il faut d'abord écrire m = 7 et n = 12.9 (en nombres, sans guillemets)." }),
-      ctx => expectVar(ctx, "m", "str", "7"),
-      ctx => expectVar(ctx, "n", "str", "12.9"),
-      ctx => {
-        const count = (ctx.out.match(/<class 'str'>/g) || []).length;
-        return { ok: count >= 2, label: "Le type des deux variables est affiché",
-          hint: count === 1 ? "Un seul type affiché : il en faut deux." : "Affiche le résultat de type(m) et type(n) avec print()." };
-      },
-    ],
+    tests: py`
+      chaines = ['"7"', "'7'", '"12.9"', "'12.9'"]
+      verifier("m et n reçoivent d'abord des nombres (7 et 12.9)",
+               "7" in code and "12.9" in code and not any(c in code for c in chaines),
+               "Écris d'abord m = 7 et n = 12.9 sans guillemets : c'est la conversion qui doit les transformer en texte.")
+      variable("m", "7")
+      variable("n", "12.9")
+      nb = sortie.count("<class 'str'>")
+      verifier("Le type des deux variables est affiché", nb >= 2,
+               "Un seul type affiché : il en faut deux." if nb == 1 else "Affiche le résultat de type(m) et type(n) avec print().")
+    `,
     solution: `m = 7\nn = 12.9\nm = str(m)\nn = str(n)\nprint(type(m), type(n))`,
     alternatives: [`m, n = 7, 12.9\nm, n = str(m), str(n)\nprint(type(m))\nprint(type(n))`, `m = 7\nn = 12.9\nm = f"{m}"\nn = f"{n}"\nprint(type(m))\nprint(type(n))`],
     explain: "str(m) et f\"{m}\" donnent toutes les deux une chaîne : les deux sont acceptées."
@@ -303,21 +365,12 @@ const EXERCISES = [
   },
 ];
 
-/* ---------- Aides de test ---------- */
-function expectVar(ctx, name, type, str) {
-  const v = ctx.vars.find(v => v.name === name);
-  const label = `${name} vaut ${type === "str" ? `"${str}"` : str} (${type})`;
-  if (!v) return { ok: false, label, hint: `La variable ${name} n'existe pas.${ctx.err ? " Ton code s'est peut-être arrêté avant." : ""}` };
-  if (v.type === type && v.str === str) return { ok: true, label };
-  if (v.str === str) return { ok: false, label, hint: `${name} a la bonne valeur mais le mauvais type : ${v.type} au lieu de ${type}.` };
-  if (v.str.toLowerCase() === str.toLowerCase()) return { ok: false, label, hint: `Attention aux majuscules : ${name} vaut ${v.repr}.` };
-  return { ok: false, label, hint: `${name} vaut actuellement ${v.repr} (${v.type}).` };
-}
-function expectPrinted(ctx, values) {
-  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const missing = values.filter(val => !new RegExp(`(?<![\\w.])${esc(val)}(?![\\w.])`).test(ctx.out));
-  return { ok: missing.length === 0, label: "Les trois valeurs sont affichées dans la console",
-    hint: !ctx.out.trim() ? "Rien n'a été affiché : utilise print()." : `Il manque dans la console : ${missing.join(", ")}` };
+/* ---------- Tests en Python ----------
+   py`...` enlève l'indentation commune, pour pouvoir écrire les tests indentés dans la liste. */
+function py(strings) {
+  const lines = strings.raw[0].replace(/^\n/, "").split("\n");
+  const indent = Math.min(...lines.filter(l => l.trim()).map(l => l.match(/^ */)[0].length));
+  return lines.map(l => l.slice(indent)).join("\n").trimEnd() + "\n";
 }
 
 const FR_ERRORS = {
@@ -345,17 +398,17 @@ window.__pyReady = () => {
   document.getElementById("loader-text").textContent = "Python est prêt";
   document.querySelectorAll("[data-needs-py]").forEach(b => b.disabled = false);
 };
-window.__pyDone = (out, err, vars) => {
+window.__pyDone = (out, err, results) => {
   const cb = pending; pending = null;
   const e = Array.from(err || [], String);
   cb && cb({ out: String(out), err: e.length ? e : null,
-    vars: Array.from(vars, v => ({ name: String(v[0]), type: String(v[1]), repr: String(v[2]), str: String(v[3]) })) });
+    results: Array.from(results || [], r => ({ label: String(r[0]), ok: String(r[1]) === "1", hint: String(r[2]) })) });
 };
-function runPython(src) {
+function runPython(src, tests = "") {
   return new Promise(resolve => {
     pending = resolve;
-    try { window.__pyRun(src); }
-    catch (e) { pending = null; resolve({ out: "", err: ["Erreur", String(e && e.message || e), ""], vars: [] }); }
+    try { window.__pyRun(src, tests); }
+    catch (e) { pending = null; resolve({ out: "", err: ["Erreur", String(e && e.message || e), ""], results: [] }); }
   });
 }
 
@@ -448,10 +501,9 @@ function renderCode(ex, idx, card) {
   };
   check.onclick = async () => {
     const src = ta.value;
-    const res = await runPython(src);
+    const res = await runPython(src, ex.tests);
     renderConsole(cons, res);
-    const ctx = { ...res, src };
-    const outcomes = ex.tests.map(t => { try { return t(ctx); } catch (e) { return { ok: false, label: "Test", hint: String(e) }; } });
+    const outcomes = res.results;
     results.innerHTML = outcomes.map(o => `<li class="${o.ok ? "ok" : "ko"}"><span class="ic">${o.ok ? "✓" : "✗"}</span><span>${escapeHtml(o.label)}${!o.ok && o.hint ? `<span class="hint">${escapeHtml(o.hint)}</span>` : ""}</span></li>`).join("");
     const all = outcomes.every(o => o.ok) && !res.err;
     verdict.className = "verdict " + (all ? "ok" : "ko");
