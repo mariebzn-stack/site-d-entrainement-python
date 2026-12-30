@@ -6,7 +6,7 @@
 
 ## Lancer le site
 
-Il n'y a rien à installer, il suffit d'un petit serveur local :
+Rien à installer, il suffit d'un serveur local :
 
 ```bash
 git clone https://github.com/mariebzn-stack/site-d-entrainement-python.git
