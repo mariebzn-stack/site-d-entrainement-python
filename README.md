@@ -1,8 +1,22 @@
 # site-d-entrainement-python
 
-**PyPratique** : un site pour s'entraîner à Python. Sous chaque énoncé, on écrit son code, il s'exécute directement dans le navigateur (grâce à [Brython](https://brython.info)) puis il est vérifié automatiquement.
+**PyPratique** : un site pour s'entraîner à Python. Sous chaque énoncé, on écrit son code, il s'exécute directement dans le navigateur (grâce à [Brython](https://brython.info)) puis il est vérifié automatiquement, avec des indices et une correction.
 
-Tout le site tient dans `index.html` : ouvre-le dans un navigateur pour l'essayer.
+![Capture d'écran : un exercice vérifié, avec la console et la liste des vérifications](docs/capture.png)
+
+## Lancer le site
+
+Il n'y a rien à installer : tout le site tient dans `index.html`.
+
+```bash
+git clone https://github.com/mariebzn-stack/site-d-entrainement-python.git
+cd site-d-entrainement-python
+python3 -m http.server 8000
+```
+
+Puis ouvre http://localhost:8000. Tu peux aussi ouvrir `index.html` directement dans un navigateur.
+
+Une connexion internet est nécessaire : Brython (version 3.13.1) et les polices sont chargés depuis un CDN. La progression et le code tapé sont gardés dans le navigateur (`localStorage`) ; aucune donnée n'est envoyée nulle part.
 
 ## Ajouter un exercice
 
@@ -68,3 +82,7 @@ Vérifie le résultat plutôt que la façon d'écrire le code : c'est ce qui per
 ```
 
 Chaque `[[réponse]]` devient une case à remplir. Les espaces sont ignorés, et `print()` est accepté à la place de `print`.
+
+## Licence
+
+[MIT](LICENSE)
